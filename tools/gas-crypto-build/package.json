@@ -1,0 +1,17 @@
+{
+  "name": "v1458-gas-crypto-build",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Pinned build-time toolchain for the V1458 Google Apps Script AES-256-GCM bundle and local ZIP normalizer library.",
+  "scripts": {
+    "build": "node build.mjs",
+    "verify-lock": "node verify-lock.mjs",
+    "test": "node test-bundle.mjs"
+  },
+  "devDependencies": {
+    "@esbuild/linux-x64": "0.28.2",
+    "@noble/ciphers": "2.4.0",
+    "@zip.js/zip.js": "2.25.1"
+  }
+}

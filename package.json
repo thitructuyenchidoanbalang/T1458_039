@@ -1,0 +1,14 @@
+{
+  "name": "chi-doan-ba-lang-v1458-google",
+  "version": "1.4.58",
+  "private": true,
+  "description": "V1458 website source; production runtime is GitHub Pages + Google Apps Script + Sheets + Drive.",
+  "scripts": {
+    "check": "node --check reference/legacy-node/server.js && node tools/validate-gas-source.mjs",
+    "verify-lock": "node tools/gas-crypto-build/verify-lock.mjs",
+    "test": "node tests/crypto_wrapper.mock.test.cjs && node tests/crypto_gas_selftest.mock.test.cjs && node tests/database_adapter.mock.test.cjs && node tests/http_entry_guard.test.cjs && node tests/drive_offload_rollback.test.cjs && node tests/drive_backup_adapter.mock.test.cjs && node tests/drive_restore_upload.test.cjs && node tests/drive_restore_upload_roundtrip.test.cjs && node tests/profile_photo_upload_compat.test.cjs && node tests/session_security.test.cjs && node tests/import_zip_preflight.test.cjs && node tests/legacy_zip_normalizer.test.cjs && node tests/totp_rfc6238.test.cjs && node tests/api_action_coverage.test.cjs && node tests/build_pages.test.cjs && node tests/service_worker_cache_namespace.test.cjs && node tests/legacy_import_validation.test.cjs && node tests/hidden_bug_regression.test.cjs && node tests/legacy_import_rollback.test.cjs && node tests/business_auth_e2e.mock.test.cjs && node tests/github_workflow_guard.test.cjs && node tests/qr_workflows.test.cjs && node tests/youth_assistant_security.test.cjs && node tests/youth_assistant_api.mock.test.cjs && node tests/map_workflows.test.cjs && node tests/backup_ui_restore_mode.test.cjs && node tests/gas_payload_integrity.test.mjs && node tests/gas_deployment_readiness.test.mjs && node tests/parse_clasp_deployment.test.mjs && node tools/gas-crypto-build/verify-lock.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

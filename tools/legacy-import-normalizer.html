@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>V1458 – Chuẩn hóa ZIP di trú</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#172033;background:#f3f6fb}*{box-sizing:border-box}body{margin:0;padding:28px 14px}.wrap{max-width:780px;margin:0 auto}.card{background:#fff;border:1px solid #dfe6ef;border-radius:18px;padding:22px;box-shadow:0 12px 36px rgba(25,45,80,.08)}h1{font-size:24px;margin:0 0 8px}p{line-height:1.55;color:#4b5870}.warning{border-left:4px solid #d97706;background:#fff8eb;padding:12px 14px;border-radius:8px;color:#713f12}.field{display:block;margin:16px 0 7px;font-weight:650}input[type=file],input[type=password]{width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:12px;background:#fff;font:inherit}button{border:0;border-radius:10px;background:#1457a6;color:white;font-weight:700;font-size:15px;padding:13px 18px;cursor:pointer}button:disabled{opacity:.55;cursor:wait}.actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:18px}.status{margin-top:18px;padding:12px;border-radius:10px;background:#eef3f9;white-space:pre-wrap;word-break:break-word}.ok{background:#e9f8ef;color:#17603a}.bad{background:#fff0f0;color:#a11b1b}.muted{font-size:13px;color:#68758a}.download{display:inline-block;background:#17633d;color:#fff;text-decoration:none;border-radius:10px;padding:12px 16px;font-weight:700}.small{font-size:12px}
+</style>
+<script src="vendor/zip.min.js" integrity="__V1458_ZIP_SRI__" crossorigin="anonymous"></script>
+<script src="legacy-import-normalizer.js"></script>
+</head>
+<body>
+<div class="wrap"><main class="card">
+<h1>Chuẩn hóa ZIP di trú V1458</h1>
+<p>Công cụ chạy ngay trên thiết bị đang mở trang này. Nó đọc ZIP cũ, xác minh mật khẩu/CRC, chỉ giữ <code>server/data/store.json</code> và các tệp <code>server/data/files/</code>, rồi tạo một ZIP chuẩn để Apps Script nhập vào Google Sheets/Drive.</p>
+<div class="warning"><strong>Lưu ý bảo mật:</strong> công cụ không gửi ZIP/mật khẩu tới Apps Script hoặc Google Drive; việc đọc, giải mã và chuẩn hóa chạy trong trình duyệt. Thư viện zip.js 2.25.1 được đóng gói cục bộ cùng bản phát hành GitHub Pages và kiểm tra SHA-384 bằng SRI. CI xác minh chữ ký/provenance npm trước khi đóng gói. Không tải thư viện ZIP từ CDN bên thứ ba khi xử lý archive nhạy cảm. Sau khi chuẩn hóa, tải ZIP kết quả xuống và tự tải lên Google Drive ở chế độ riêng tư. Công cụ không thay thế bản sao lưu gốc.</div>
+<label class="field" for="archives">Tệp ZIP (hoặc chọn đầy đủ các phần của ZIP nhiều tập)</label>
+<input id="archives" type="file" multiple>
+<label class="field" for="password">Mật khẩu ZIP (để trống nếu không có)</label>
+<input id="password" type="password" autocomplete="off" spellcheck="false">
+<p class="muted">Hỗ trợ ZIP64, ZIP có mật khẩu phổ biến (ZipCrypto/WinZip AES) và ZIP chia tập kiểu <code>.z01… .zip</code> hoặc <code>.zip.001…</code>. ZIP đầu vào tối đa 250 MiB; dữ liệu giải nén tối đa 24 MiB; 2.000 mục; mỗi tệp tối đa 16 MiB. ZIP đầu ra tối đa 18 MiB để hạn chế tải bộ nhớ Apps Script.</p>
+<div class="actions"><button id="run" type="button">Kiểm tra và chuẩn hóa ZIP</button><a id="download" class="download" hidden> Tải ZIP đã chuẩn hóa </a></div>
+<div id="status" class="status" role="status" aria-live="polite">Chưa chọn tệp.</div>
+<p class="muted small">Thư viện ZIP: zip.js 2.25.1, BSD-3-Clause. Chỉ dùng cho công cụ di trú một lần; không được nhúng vào website V1458 đang chạy.</p>
+</main></div>
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id)};
+var button=$('run'), status=$('status'), download=$('download'), currentUrl='';
+function report(message,kind){status.className='status'+(kind?' '+kind:'');status.textContent=message;}
+function fmt(n){return (Number(n||0)/1048576).toFixed(2)+' MiB';}
+button.addEventListener('click',async function(){
+  download.hidden=true;
+  if(currentUrl){URL.revokeObjectURL(currentUrl);currentUrl='';}
+  var files=Array.from($('archives').files||[]), password=$('password').value;
+  if(!files.length){report('Hãy chọn tệp ZIP trước.','bad');return;}
+  if(!window.zip||!window.V1458LegacyZipNormalizer){report('Không tải được thư viện ZIP cục bộ hoặc bộ xử lý. Hãy tải lại trang GitHub Pages hoặc kiểm tra bản triển khai.','bad');return;}
+  button.disabled=true;
+  try{
+    report('Đang kiểm tra tập ZIP và metadata…');
+    var result=await window.V1458LegacyZipNormalizer.normalize({zip:window.zip,files:files,password:password,onProgress:function(p){report(p.message);}});
+    currentUrl=URL.createObjectURL(result.blob);
+    download.href=currentUrl;download.download=result.outputName;download.textContent='Tải ZIP đã chuẩn hóa ('+fmt(result.outputBytes)+')';download.hidden=false;
+    $('password').value='';
+    report('HOÀN TẤT – ZIP đã được xác minh và chuẩn hóa.\n'+
+      'Dung lượng nguồn: '+fmt(result.sourceBytes)+' ('+result.sourceParts+' phần)\n'+
+      'Số mục ZIP nguồn: '+result.sourceEntryCount+'\n'+
+      'Số tệp dữ liệu giữ lại: '+result.selectedEntries+' (tệp đính kèm: '+result.attachmentCount+')\n'+
+      'Dung lượng dữ liệu thực sau giải nén: '+fmt(result.expandedBytes)+'\n'+
+      'Dung lượng ZIP kết quả: '+fmt(result.outputBytes)+'\n\n'+
+      'Tiếp theo: tải ZIP kết quả xuống, tải lên Google Drive ở chế độ Riêng tư, chạy v1458XemTruocDiTruDuLieuCu(fileId), sau đó mới nhập. Giữ ZIP gốc ngoại tuyến.','ok');
+  }catch(error){
+    $('password').value='';
+    report('KHÔNG THỂ CHUẨN HÓA: '+String(error&&error.message||error)+'\nMã lỗi: '+String(error&&error.code||'UNKNOWN'),'bad');
+  }finally{password='';$('password').value='';button.disabled=false;}
+});
+window.addEventListener('beforeunload',function(){if(currentUrl)URL.revokeObjectURL(currentUrl);});
+})();
+</script>
+</body>
+</html>

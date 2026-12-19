@@ -1,0 +1,16 @@
+{
+  "assets/balang-access-denied-mobile.png": "dcf90388deb26e72055386bc5c07d7f1b8aab60e0ca7ac0922213104a80778ca",
+  "assets/balang-access-denied.jpg": "20470a1b2329bce96afffeb2256ea34c2adecc50ee100cba11b6b69fdfc88940",
+  "assets/balang-login-background-mobile.png": "1e18c94c3f7380a5bfffe60f7372f6c6d8201428ad02db87d4530e23a63c8932",
+  "assets/balang-login-background.jpg": "b3c1f3901247ea286b7ab77605e9656059011ce18606606bb606cbfd806580e9",
+  "assets/balang-maintenance-mobile.png": "e4dd192699aae3fb7e72d8fd4a0e6d2cf3e50470469267548c84e092c3c0a567",
+  "assets/balang-maintenance.jpg": "23d7c2925147a3456cc0f89e4951cfdfafe80cb1d36d5c5021fa0a52eef4ea9f",
+  "assets/logo-doan.png": "138160f4575fe2ef616c1433939be9115a08fdd695dce73a1a961adafd77d997",
+  "icons/apple-touch-icon.png": "f393005f1da64725428f8efbcbb94920c5708a28f2acf3365d6b9a61aade4cbf",
+  "icons/icon-192.png": "1411370a3e1d19c675701e533c7c0cde7095b27cc9a41e974f959a2faf6f83bc",
+  "icons/icon-512-maskable.png": "8d17af79ecab5b8a7d0f3c4ca946952aed997847302f806fb61769ea49450942",
+  "icons/icon-512.png": "91558129e207068696157d10530e51b52d87e6f704262bb09eba3d6885e7fe09",
+  "index.html": "0312cd94d27d9dea031c8e9c6ddb63f40fcddff206d2ba0ffaa8d57a2894b6de",
+  "manifest.webmanifest": "726dfacb5f0b0f0f03d2292c8f19b882a9072999c73cd5706de5dc310008dad5",
+  "sw.js": "07254a5ae9df5e26a1600394292c41837414200f3090b46931a43c16cb48629b"
+}
