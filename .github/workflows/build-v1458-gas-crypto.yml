@@ -1,0 +1,75 @@
+name: Build V1458 GAS AES-GCM
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - '**'
+    paths:
+      - 'google/**'
+      - 'tools/gas-crypto-build/**'
+      - 'tools/validate-gas-source.mjs'
+      - 'tests/**'
+      - 'reference/legacy-node/server.js'
+      - 'index.html'
+      - '.github/workflows/build-v1458-gas-crypto.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js build environment
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate source syntax, app manifest and V1458 UI integrity
+        run: |
+          node --check reference/legacy-node/server.js
+          node tools/validate-gas-source.mjs
+
+      - name: Run complete V1458 regression suite
+        run: |
+          npm test
+          npm run check
+      - name: Install exact locked build dependencies
+        working-directory: tools/gas-crypto-build
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify exact dependency lock contract
+        working-directory: tools/gas-crypto-build
+        run: npm run verify-lock
+
+      - name: Verify npm registry signatures
+        working-directory: tools/gas-crypto-build
+        run: npm audit signatures
+      - name: Real zip.js ZIP32 and AES-256 password integration smoke test
+        run: node tests/zipjs_real_smoke.mjs
+
+      - name: Build single-file Apps Script bundle
+        run: npm run --prefix tools/gas-crypto-build build
+
+      - name: Run AES-GCM interoperability and tamper tests against real Noble bundle
+        run: npm run --prefix tools/gas-crypto-build test
+
+      - name: Verify generated bundle and test report
+        run: |
+          test -s google/V1458_NOBLE_BUNDLE.gs
+          grep -Fq 'Status: **PASS**' tools/gas-crypto-build/CRYPTO_BUILD_REPORT.md
+
+      - name: Upload Apps Script crypto source artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: V1458_GAS_AES_GCM_BUNDLE
+          if-no-files-found: error
+          path: |
+            google/V1458_NOBLE_BUNDLE.gs
+            google/V1458_CRYPTO.gs
+            google/V1458_CRYPTO_TESTS.gs
+            licenses/NOBLE_CIPHERS_2.4.0_LICENSE.txt
+            tools/gas-crypto-build/CRYPTO_BUILD_REPORT.md
