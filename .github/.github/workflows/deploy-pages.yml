@@ -1,0 +1,87 @@
+name: Deploy V1458 website to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'assets/**'
+      - 'icons/**'
+      - 'manifest.webmanifest'
+      - 'sw.js'
+      - 'tools/build-pages.mjs'
+      - 'tools/verify-gas-deployment.mjs'
+      - 'tools/verify-gas-payload.mjs'
+      - 'tests/gas_deployment_readiness.test.mjs'
+      - 'google/V1458_HTTP_ENTRY.gs'
+      - 'tools/gas-crypto-build/package.json'
+      - 'tools/gas-crypto-build/package-lock.json'
+      - 'tools/legacy-import-normalizer.html'
+      - 'tools/legacy-import-normalizer.js'
+      - 'tests/zipjs_real_smoke.mjs'
+      - 'tests/github_workflow_guard.test.cjs'
+      - '.github/workflows/deploy-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: v1458-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout V1458
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install exact locked build dependencies
+        working-directory: tools/gas-crypto-build
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify exact dependency lock contract
+        working-directory: tools/gas-crypto-build
+        run: npm run verify-lock
+      - name: Verify npm registry signatures
+        working-directory: tools/gas-crypto-build
+        run: npm audit signatures
+      - name: Real zip.js ZIP32 and AES-256 password integration smoke test
+        run: node tests/zipjs_real_smoke.mjs
+      - name: Run V1458 integrity and contract tests
+        run: |
+          npm test
+          npm run check
+      - name: Verify the live Apps Script backend is production-ready
+        env:
+          V1458_GAS_WEB_APP_URL: ${{ vars.V1458_GAS_WEB_APP_URL }}
+        run: node tools/verify-gas-deployment.mjs --mode=production
+      - name: Build production website
+        env:
+          V1458_GAS_WEB_APP_URL: ${{ vars.V1458_GAS_WEB_APP_URL }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: node tools/build-pages.mjs
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Upload website artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Publish website
+        id: deployment
+        uses: actions/deploy-pages@v4
