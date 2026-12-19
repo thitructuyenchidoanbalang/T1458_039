@@ -1,0 +1,144 @@
+name: Deploy V1458 backend to Google Apps Script
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v1458-apps-script-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout V1458
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run complete V1458 regression suite
+        run: |
+          npm test
+          npm run check
+      - name: Install exact locked build dependencies
+        working-directory: tools/gas-crypto-build
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify exact dependency lock contract
+        working-directory: tools/gas-crypto-build
+        run: npm run verify-lock
+      - name: Verify npm registry signatures and provenance
+        working-directory: tools/gas-crypto-build
+        run: npm audit signatures
+      - name: Real zip.js ZIP32 and AES-256 password integration smoke test
+        run: node tests/zipjs_real_smoke.mjs
+      - name: Build and test real Noble AES-GCM bundle
+        run: |
+          npm run --prefix tools/gas-crypto-build build
+          npm run --prefix tools/gas-crypto-build test
+      - name: Validate all Apps Script source including generated bundle
+        run: node tools/validate-gas-source.mjs
+      - name: Validate deployment target and prepare isolated Apps Script project
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          CLASP_JSON: ${{ secrets.CLASP_JSON }}
+          V1458_GAS_DEPLOYMENT_ID: ${{ vars.V1458_GAS_DEPLOYMENT_ID }}
+          V1458_GAS_WEB_APP_URL: ${{ vars.V1458_GAS_WEB_APP_URL }}
+        run: |
+          set -euo pipefail
+          test -n "$CLASPRC_JSON" || (echo 'Missing GitHub secret CLASPRC_JSON' && exit 1)
+          test -n "$CLASP_JSON" || (echo 'Missing GitHub secret CLASP_JSON' && exit 1)
+          if [ -n "$V1458_GAS_WEB_APP_URL" ]; then
+            node -e "const u=process.env.V1458_GAS_WEB_APP_URL||''; if(!/^https:\/\/script\\.google\\.com\/macros\/s\/[A-Za-z0-9_-]{20,}\/exec$/.test(u)) process.exit(1)" || (echo 'V1458_GAS_WEB_APP_URL is not a valid Apps Script /exec URL' && exit 1)
+            URL_ID="${V1458_GAS_WEB_APP_URL##*/s/}"
+            URL_ID="${URL_ID%/exec}"
+            if [ -n "$V1458_GAS_DEPLOYMENT_ID" ] && [ "$URL_ID" != "$V1458_GAS_DEPLOYMENT_ID" ]; then
+              echo 'V1458_GAS_DEPLOYMENT_ID and V1458_GAS_WEB_APP_URL identify different deployments.'
+              exit 1
+            fi
+            if [ -z "$V1458_GAS_DEPLOYMENT_ID" ]; then V1458_GAS_DEPLOYMENT_ID="$URL_ID"; fi
+          fi
+          if [ -n "$V1458_GAS_DEPLOYMENT_ID" ]; then
+            node -e "if(!/^[A-Za-z0-9_-]{20,}$/.test(process.env.V1458_GAS_DEPLOYMENT_ID||'')) process.exit(1)" || (echo 'Invalid V1458_GAS_DEPLOYMENT_ID' && exit 1)
+          fi
+          mkdir -p "$HOME"
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          printf '%s' "$CLASP_JSON" > gas-src.clasp.json
+          node -e "const c=JSON.parse(require('fs').readFileSync('gas-src.clasp.json','utf8')); if(typeof c.scriptId!=='string'||!c.scriptId.trim()) process.exit(1)" || (echo 'CLASP_JSON does not contain a valid scriptId' && exit 1)
+          mv gas-src.clasp.json "$HOME/.v1458-clasp.json"
+          mkdir -p gas-src
+          cp google/*.gs google/appsscript.json gas-src/
+          mv "$HOME/.v1458-clasp.json" gas-src/.clasp.json
+      - name: Verify generated Noble bundle is inside the exact deployment payload
+        run: node tools/verify-gas-payload.mjs google gas-src
+      - name: Push complete source to the dedicated V1458 Apps Script project
+        working-directory: gas-src
+        run: npx --yes @google/clasp@3.4.1 push --force
+      - name: Create a version and deploy or update the V1458 Web App
+        id: deployment
+        working-directory: gas-src
+        env:
+          V1458_GAS_DEPLOYMENT_ID: ${{ vars.V1458_GAS_DEPLOYMENT_ID }}
+          V1458_GAS_WEB_APP_URL: ${{ vars.V1458_GAS_WEB_APP_URL }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          DESCRIPTION="V1458-PRODUCTION-WEBAPP ${GITHUB_SHA::12}"
+          if [ -z "$V1458_GAS_DEPLOYMENT_ID" ] && [ -n "$V1458_GAS_WEB_APP_URL" ]; then
+            V1458_GAS_DEPLOYMENT_ID="${V1458_GAS_WEB_APP_URL##*/s/}"
+            V1458_GAS_DEPLOYMENT_ID="${V1458_GAS_DEPLOYMENT_ID%/exec}"
+          fi
+          npx --yes @google/clasp@3.4.1 version "$DESCRIPTION"
+          if [ -n "$V1458_GAS_DEPLOYMENT_ID" ]; then
+            DEPLOYMENT_ID="$V1458_GAS_DEPLOYMENT_ID"
+            WEB_APP_URL="https://script.google.com/macros/s/${DEPLOYMENT_ID}/exec"
+            npx --yes @google/clasp@3.4.1 deploy --deploymentId "$DEPLOYMENT_ID" --description "$DESCRIPTION"
+          else
+            echo 'No V1458_GAS_DEPLOYMENT_ID is configured. Creating the first versioned Web App deployment.'
+            DEPLOY_LOG="$RUNNER_TEMP/v1458-clasp-deploy.log"
+            DEPLOYMENTS_LOG="$RUNNER_TEMP/v1458-clasp-deployments.log"
+            npx --yes @google/clasp@3.4.1 deploy --description "$DESCRIPTION" 2>&1 | tee "$DEPLOY_LOG"
+            npx --yes @google/clasp@3.4.1 deployments 2>&1 | tee "$DEPLOYMENTS_LOG" || true
+            node ../tools/parse-clasp-deployment.mjs "$DEPLOY_LOG" "$DEPLOYMENTS_LOG" "$DESCRIPTION" > "$RUNNER_TEMP/v1458-deployment-outputs"
+            DEPLOYMENT_ID="$(sed -n 's/^deployment_id=//p' "$RUNNER_TEMP/v1458-deployment-outputs")"
+            WEB_APP_URL="$(sed -n 's/^web_app_url=//p' "$RUNNER_TEMP/v1458-deployment-outputs")"
+          fi
+          test -n "$DEPLOYMENT_ID"
+          test "$WEB_APP_URL" = "https://script.google.com/macros/s/${DEPLOYMENT_ID}/exec"
+          {
+            echo "deployment_id=$DEPLOYMENT_ID"
+            echo "web_app_url=$WEB_APP_URL"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo '# V1458 Apps Script Web App deployment'
+            echo
+            echo "Deployment ID: $DEPLOYMENT_ID"
+            echo "Web App URL: $WEB_APP_URL"
+            echo
+            echo 'Save these two values as GitHub repository variables:'
+            echo '- V1458_GAS_DEPLOYMENT_ID'
+            echo '- V1458_GAS_WEB_APP_URL'
+          } > "$GITHUB_WORKSPACE/V1458_DEPLOYMENT_INFO.txt"
+          {
+            echo '### V1458 Apps Script deployment created/updated'
+            echo
+            echo "- Deployment ID: $DEPLOYMENT_ID"
+            echo "- Web App URL: $WEB_APP_URL"
+            echo '- Save the ID and URL above as repository variables if this was the first deployment.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Save deployment URL and ID as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: V1458-APPS-SCRIPT-DEPLOYMENT-INFO
+          path: V1458_DEPLOYMENT_INFO.txt
+          if-no-files-found: error
+          retention-days: 30
+      - name: Verify deployed Apps Script is executing the generated Noble bundle
+        env:
+          V1458_GAS_WEB_APP_URL: ${{ steps.deployment.outputs.web_app_url }}
+        run: node tools/verify-gas-deployment.mjs --mode=bundle
